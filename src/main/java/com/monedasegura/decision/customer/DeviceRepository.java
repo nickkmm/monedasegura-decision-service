@@ -1,0 +1,7 @@
+package com.monedasegura.decision.customer;
+
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface DeviceRepository extends JpaRepository<Device, UUID> {
+}

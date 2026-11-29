@@ -14,6 +14,8 @@ Part of MonedaSegura (Universidad Icesi + Lovelytics). The shared specification 
 docker build -t monedasegura/decision-service:dev .
 ```
 
+The tests start Postgres with Testcontainers, so `./mvnw verify` needs a running Docker. `spring-boot:run` needs a database: set `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`, or start the infra compose stack below.
+
 The whole stack (Postgres, Redis, Kafka and the three services) runs from `../monedasegura-infra` with `docker compose --profile apps up -d --build`.
 
 ## Contributing

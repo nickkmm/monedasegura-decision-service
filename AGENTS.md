@@ -40,6 +40,7 @@ The repos are not linked through git; they only rely on being sibling folders in
 - Authorization is **by permission, never by role**: `@PreAuthorize("hasAuthority('RULE_APPROVE')")`, using the permission listed in the operation's `x-required-permission`.
 - Two-step approval: an approver can never approve their own rule version (`approved_by_id <> created_by_id`).
 - This service owns the schema: every table change is a versioned migration that matches `docs/model.md`.
+- Flyway migrations live in `src/main/resources/db/migration`. A merged `V<n>` is never edited: new changes go in the next `V<n>`.
 - `scenario` and `source` are never features and are never sent to the scoring-service.
 - The critical path (`POST /transactions`) must stay under 500 ms: no Kafka publishing, retraining or other slow work before the response. Scoring calls go through the circuit breaker with a short timeout; on failure decide with rules only and set `degraded = true`.
 - Postgres is the source of truth; Redis is a rebuildable cache. If Redis fails, recompute features from Postgres.
@@ -48,7 +49,7 @@ The repos are not linked through git; they only rely on being sibling folders in
 
 ## Commands
 ```bash
-./mvnw verify                       # compile + tests (needs JDK 21+)
+./mvnw verify                       # compile + tests (needs JDK 21+ and a running Docker for Testcontainers)
 ./mvnw spring-boot:run              # run locally on :8080, base path /api/v1
 docker build -t monedasegura/decision-service:dev .
 ```
