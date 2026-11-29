@@ -83,7 +83,8 @@ public class TransactionQueries {
 		return new TransactionResult(TransactionResponse.from(transaction), decision);
 	}
 
-	private DecisionResponse response(Decision decision) {
+	/** The contract's {@code Decision} for a stored decision, with its features, rule hits and case id. */
+	public DecisionResponse response(Decision decision) {
 		List<RuleHitResponse> hits = ruleHits.findWithRuleByDecisionId(decision.getId())
 			.stream()
 			.map(hit -> new RuleHitResponse(hit.getRuleVersion().getRule().getId(),
