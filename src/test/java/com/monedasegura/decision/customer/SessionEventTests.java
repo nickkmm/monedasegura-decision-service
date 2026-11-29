@@ -201,7 +201,7 @@ class SessionEventTests {
 				admin);
 
 		assertThat(withoutIp.getStatus()).isEqualTo(201);
-		assertThat(json.readTree(withoutIp.getContentAsString()).get("ipAddress").isNull()).isTrue();
+		assertThat(json.readTree(withoutIp.getContentAsString()).has("ipAddress")).isFalse();
 		assertThat(jdbc.sql("SELECT count(*) FROM session_event WHERE idempotency_key = ? AND ip_address IS NULL")
 			.param(key)
 			.query(Long.class)
