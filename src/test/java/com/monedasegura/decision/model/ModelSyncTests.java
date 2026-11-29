@@ -136,6 +136,7 @@ class ModelSyncTests {
 		ScoringStub startup = new ScoringStub().start();
 		try {
 			startup.answer("GET", "/health", 200, "{\"status\":\"UP\",\"activeModel\":null}");
+			startup.awaitReady();
 			new ApplicationContextRunner()
 				.withUserConfiguration(ScoringConfiguration.class, ModelSync.class, ModelSyncScheduling.class)
 				.withBean(ModelVersionRepository.class, () -> mock(ModelVersionRepository.class))
@@ -143,12 +144,15 @@ class ModelSyncTests {
 				.withPropertyValues("scoring.model-sync.enabled=true")
 				.run(enabled -> {
 					assertThat(enabled).hasSingleBean(ModelSyncScheduling.class);
+					ScoringHealth health = enabled.getBean(ScoringHealth.class);
+					// The stub sees the request before sync() stores the answer: wait for the stored snapshot.
 					long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-					while (startup.requests("GET", "/health").isEmpty() && System.nanoTime() < deadline) {
-						Thread.sleep(50);
+					while (health.snapshot().checkedAt() == null && System.nanoTime() < deadline) {
+						Thread.sleep(20);
 					}
 					assertThat(startup.requests("GET", "/health")).isNotEmpty();
-					assertThat(enabled.getBean(ScoringHealth.class).snapshot().status()).isEqualTo("UP");
+					assertThat(health.snapshot().checkedAt()).isNotNull();
+					assertThat(health.snapshot().status()).isEqualTo("UP");
 				});
 		}
 		finally {
@@ -158,7 +162,7 @@ class ModelSyncTests {
 
 	private static String[] scoringProperties(String baseUrl) {
 		return new String[] { "scoring.base-url=" + baseUrl, "scoring.token=" + UUID.randomUUID(),
-				"scoring.score-timeout=150ms", "scoring.connect-timeout=500ms",
+				"scoring.score-timeout=150ms", "scoring.connect-timeout=2s",
 				"scoring.breaker.sliding-window-size=20", "scoring.breaker.minimum-number-of-calls=10",
 				"scoring.breaker.failure-rate-threshold=50", "scoring.breaker.slow-call-duration-threshold=120ms",
 				"scoring.breaker.slow-call-rate-threshold=50", "scoring.breaker.wait-duration-in-open-state=10s",

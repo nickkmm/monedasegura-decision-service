@@ -7,7 +7,12 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -50,6 +55,25 @@ public final class ScoringStub {
 
 	public String baseUrl() {
 		return "http://127.0.0.1:" + server.getAddress().getPort();
+	}
+
+	/** Blocks until the stub answers HTTP, then forgets the probe request. */
+	public void awaitReady() {
+		HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+		HttpRequest probe = HttpRequest.newBuilder(URI.create(baseUrl() + "/__ready"))
+			.timeout(Duration.ofSeconds(5))
+			.build();
+		try {
+			client.send(probe, HttpResponse.BodyHandlers.discarding());
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException(ex);
+		}
+		requests.removeIf(request -> request.path().equals("/__ready"));
 	}
 
 	public void answer(String method, String path, int status, String body) {
