@@ -7,11 +7,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -23,8 +22,8 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "transaction")
 public class Transaction {
 
+	// Assigned, not generated: the decision path needs the id before the row exists (to score it).
 	@Id
-	@GeneratedValue(strategy = GenerationType.UUID)
 	private UUID id;
 
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -74,6 +73,10 @@ public class Transaction {
 
 	public UUID getId() {
 		return id;
+	}
+
+	public void setId(UUID id) {
+		this.id = id;
 	}
 
 	public Customer getCustomer() {
@@ -178,6 +181,13 @@ public class Transaction {
 
 	public void setOccurredAt(Instant occurredAt) {
 		this.occurredAt = occurredAt;
+	}
+
+	@PrePersist
+	void assignIdIfMissing() {
+		if (id == null) {
+			id = UUID.randomUUID();
+		}
 	}
 
 }
