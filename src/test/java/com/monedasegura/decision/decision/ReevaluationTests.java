@@ -35,7 +35,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.kafka.KafkaContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -61,9 +60,6 @@ class ReevaluationTests {
 
 	@Autowired
 	private JdbcClient jdbc;
-
-	@Autowired
-	private KafkaContainer kafka;
 
 	@Autowired
 	private KafkaTemplate<String, DecisionEvent> kafkaTemplate;
@@ -140,7 +136,7 @@ class ReevaluationTests {
 		assertThat(reevaluated.get("caseId").isNull()).isFalse();
 
 		// The REEVALUATION is published too, after the ORIGINAL.
-		List<ConsumerRecord<String, String>> records = DecisionTopic.records(kafka.getBootstrapServers(),
+		List<ConsumerRecord<String, String>> records = DecisionTopic.records(TestcontainersConfiguration.kafkaBootstrapServers(),
 				transactionId, 2);
 		assertThat(records).extracting(record -> json.readTree(record.value()).get("kind").asString())
 			.containsExactly("ORIGINAL", "REEVALUATION");
@@ -179,7 +175,7 @@ class ReevaluationTests {
 		listener().start();
 
 		assertThat(DecisionTopic.await(() -> reevaluations(transactionId) == 1
-				&& DecisionTopic.consumed(kafka.getBootstrapServers(), "decision-service-reevaluator")))
+				&& DecisionTopic.consumed(TestcontainersConfiguration.kafkaBootstrapServers(), "decision-service-reevaluator")))
 			.isTrue();
 		assertThat(reevaluations(transactionId)).isEqualTo(1);
 	}

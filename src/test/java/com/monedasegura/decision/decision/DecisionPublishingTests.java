@@ -37,7 +37,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.kafka.KafkaContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -61,9 +60,6 @@ class DecisionPublishingTests {
 	@Autowired
 	private JdbcClient jdbc;
 
-	@Autowired
-	private KafkaContainer kafka;
-
 	@DynamicPropertySource
 	static void scoring(DynamicPropertyRegistry registry) {
 		registry.add("scoring.base-url", SCORING::baseUrl);
@@ -86,7 +82,7 @@ class DecisionPublishingTests {
 		JsonNode decision = submit(mvc, json, auth.createUser(RoleCode.ADMIN).authorization(), customer(jdbc));
 		String transactionId = decision.get("transactionId").asString();
 
-		List<ConsumerRecord<String, String>> records = DecisionTopic.records(kafka.getBootstrapServers(),
+		List<ConsumerRecord<String, String>> records = DecisionTopic.records(TestcontainersConfiguration.kafkaBootstrapServers(),
 				transactionId, 1);
 
 		assertThat(records).hasSize(1);
