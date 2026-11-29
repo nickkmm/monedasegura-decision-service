@@ -2,3 +2,8 @@
 security:
   jwt:
     secret: test-only-jwt-secret-not-for-production-0123456789
+
+scoring:
+  model-sync:
+    # Tests call ModelSync.sync() directly.
+    enabled: false
