@@ -19,4 +19,14 @@ public class ScoringConfiguration {
 		return scoringClient.status();
 	}
 
+	@Bean
+	ScoringModelClient scoringModelClient(ScoringProperties properties) {
+		return new ScoringModelClient(properties);
+	}
+
+	@Bean
+	ScoringHealth scoringHealth() {
+		return new ScoringHealth();
+	}
+
 }
