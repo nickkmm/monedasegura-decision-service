@@ -1,35 +1,34 @@
 ESCALATE
 
 ## Summary
-- Adds `GET /models` (`MODEL_READ`), `POST /models/{modelId}/activate` (`MODEL_TRAIN`), a `ScoringModelClient` for `/health`, `PUT /active-model` and `/retrain`, a `ScoringHealth` snapshot, and a `ModelSync` that runs every 30 s.
-- All 9 spec criteria have tests. Gate passed (150 tests, 0 failures), and the code and security reviews both say PASS with no findings.
-- The change matches the `ModelVersion` contract and `model.md`. It adds no migration, no new environment variable and no dependency, and it stays inside intake's Scope.
-- I'm escalating because a project rule requires it: the change adds new code that sends the scoring token (`X-Service-Token`) and new permission-gated endpoints that change which model scores production traffic.
+- Round 2 fixes the CI flake you reported in `ModelSyncTests.whenEnabledTheSyncRunsAtStartup`. It changes only test code, in one commit (`f76b7d7`).
+- The test now waits for the stub to answer before the context starts. It then polls until `ScoringHealth` has stored a snapshot and asserts `UP`. The assertion is just as strict as before.
+- Gate passed on `f76b7d7` (150 tests, 0 failures). Both round 2 reviews say PASS with no findings. Production code is the same as in round 1: the registry list, manual activation, `ScoringModelClient` and `ModelSync`.
+- I'm escalating because a project rule requires it: the change adds a second client that sends the scoring token and two permission-gated endpoints, one of which changes the live scoring model.
 
 ## Why
-The work is complete, tested and inside scope, and I found no defect. This project's rules say a person must check any change that touches the scoring token or permissions before it merges. This one adds a second client that sends `SCORING_SERVICE_TOKEN`, plus two `@PreAuthorize` endpoints. One of those endpoints changes the live scoring model.
+The work is complete, tested and inside intake's Scope, and I found no defect. The round 2 fix is right: CI got `null`, not `UNREACHABLE`, which means the old test asserted before `sync()` had stored its result. The new poll waits for exactly that. This project's rules still say a person must check changes that touch the scoring token or permissions before they merge.
 
 ## Acceptance criteria
-1. Registry list: met. `ModelRegistryTests.listsEveryVersionNewestFirstInTheContractShape` and `anAuditorCanListButAUserWithoutModelReadCannot` cover the v3/v2/v1 order, metrics, `featureImportance`, `qualityGate`, `trainedBy` null vs. `UserRef`, AUDITOR 200 and no-role 403.
-2. Activation succeeds: met. `activatingTheCandidateLoadsItAndRetiresThePreviousActive` checks one PUT with exactly `{version, artifactUri, sha256}` plus the token header, v3 ACTIVE, v2 RETIRED and an ACTIVE count of 1.
-3. Activation rejected: met. I checked this one myself: `aUserWithoutModelTrainCannotActivate` gives an ANALYST 403 with no PUT; `onlyACandidateCanBeActivated` gives 409 for the ACTIVE and RETIRED rows with no PUT; `anUnknownVersionIsNotFound` gives 404 problem+json. The service runs `requireCandidate` before it calls the scoring-service.
-4. Scoring failure: met. I checked this one myself: in `aScoringFailureChangesNothing` a 422 "sha256 mismatch" returns 409 with that detail, v3 stays CANDIDATE, v2 stays ACTIVE and the ACTIVE count is 1. The code throws before the `TransactionTemplate` runs.
-5. Model sync: met. `ModelSyncTests` checks that health null/DEGRADED leads to one PUT with v2, that UP/v2 adds no further PUT, and that an unreachable service gives `UNREACHABLE` with no throw.
-6. Scheduling: met. The default test context has no `ModelSyncScheduling` bean. An `ApplicationContextRunner` with sync enabled receives `GET /health` at startup.
-7. `setActiveModel` mapping: met. `ScoringModelClientTests` maps 200 to Loaded, 404 to NOT_FOUND, 422 to SHA_MISMATCH, 500 to ERROR and a slow response to TIMEOUT. It also checks that a null `activeModel` comes back as null and that the token is not in the output.
-8. `retrain` mapping: met. `ScoringModelClientTests` maps 201 to Trained (with `version`, `sha256`, `prAuc`, `featureImportance`), 409 to VersionExists, 422 to Rejected and 503 to Unavailable, and checks the request body shape.
-9. Config and docs: met. `scoring.model-sync.enabled` is `true` in main `application.yml` and `false` in the test config, and AGENTS.md has the **Models** bullet.
+1. Registry list: met. `ModelRegistryTests.listsEveryVersionNewestFirstInTheContractShape` and `anAuditorCanListButAUserWithoutModelReadCannot` cover the v3, v2, v1 order, metrics, `qualityGate`, `trainedBy` as null vs. a `UserRef`, AUDITOR 200 and no-role 403.
+2. Activation succeeds: met. `activatingTheCandidateLoadsItAndRetiresThePreviousActive` checks for exactly one PUT with body `{version, artifactUri, sha256}` and the token header, then v3 ACTIVE, v2 RETIRED and an ACTIVE count of 1.
+3. Activation rejected: met. I checked this myself in `ModelActivationService.activate`: `find` and `requireCandidate` run before `setActiveModel`, so a 404 or 409 never calls the scoring-service. The controller gates the endpoint with `hasAuthority('MODEL_TRAIN')`. The tests cover ANALYST 403, ACTIVE and RETIRED 409, and unknown id 404, all with no PUT.
+4. Scoring failure: met. I checked this myself: a `Failed` outcome throws `ConflictException` with the scoring detail before the `TransactionTemplate` runs, so the database is untouched. `aScoringFailureChangesNothing` confirms this.
+5. Model sync: met. `ModelSyncTests` covers one PUT for DEGRADED/null, no further PUT for UP/v2, and UNREACHABLE with no exception when the stub is stopped.
+6. Scheduling: met. The default test context has no `ModelSyncScheduling` bean. The enabled context stores an `UP` snapshot from its startup sync within 5 s and never calls `sync()`. This test is now deterministic (round 2).
+7. `setActiveModel` mapping: met. `ScoringModelClientTests` maps 200, 404, 422, 500, 502 and timeout. It also checks a null `activeModel` and that the token does not appear in the output.
+8. `retrain` mapping: met. `ScoringModelClientTests` maps 201, 409, 422, 503 and timeout, and checks the request body shape.
+9. Config and docs: met. `scoring.model-sync.enabled` is `true` in the main `application.yml` and `false` in the test config, and AGENTS.md has the **Models** bullet.
 
 ## For the human
-Recommendation: don't merge yet
+Recommendation: merge (after you've checked the points below)
 
-The change looks correct, tested and inside scope, and I found no defect. Under this project's rules it must not merge until a person has checked the scoring-token handling and the permission gates. Once you have checked the points below, it is ready to merge:
+The round 2 fix does what feedback 1 asked, and I found no defect. Under this project's rules, a person must check the following before merging:
 
-1. **Scoring token.** `src/main/java/com/monedasegura/decision/scoring/ScoringModelClient.java` (line 136) sends `ScoringProperties.token()` as `X-Service-Token`, the same way `ScoringClient` does. Logs and failure details carry only the exception type, never the token or a URL. Check that this new client's calls (`/health`, `/active-model`, `/retrain`) should carry the same service token.
-2. **Permissions.** `src/main/java/com/monedasegura/decision/model/ModelController.java` gates the list with `hasAuthority('MODEL_READ')` and activation with `hasAuthority('MODEL_TRAIN')`, as the contract's `x-required-permission` says. Only DATA_SCIENTIST holds `MODEL_TRAIN` in the seed, and activating a version changes the model that scores live traffic.
-3. **Risks the spec accepted, for you to confirm** (both in `src/main/java/com/monedasegura/decision/model/ModelActivationService.java`):
-   - Nothing locks against two activations at the same time, and no unique partial index enforces a single ACTIVE row. Two simultaneous activations could leave two ACTIVE rows; `ModelSync` would then use the newest one.
-   - The scoring-service's error detail is passed back to the caller in the 409. Keep internal paths and bucket names out of the scoring-service's problem details.
-4. **Sync is on by default.** `ModelSync` (`src/main/java/com/monedasegura/decision/model/ModelSync.java`, `ModelSyncScheduling.java`) runs at startup and every 30 s in the real stack (`src/main/resources/application.yml`). It pushes the database's ACTIVE version to the scoring-service whenever `/health` reports a different one.
-
-The security review also suggests recording activations in an audit log once auditing exists. That is not needed for this PR.
+1. **CI.** Confirm that the GitHub Actions run on PR #36 at `f76b7d7` is green. The gate passed locally, but the flake only appeared in CI. Test changes: `src/test/java/com/monedasegura/decision/model/ModelSyncTests.java` and `src/test/java/com/monedasegura/decision/scoring/ScoringStub.java` (`awaitReady`).
+2. **Scoring token.** `src/main/java/com/monedasegura/decision/scoring/ScoringModelClient.java` sends `ScoringProperties.token()` as `X-Service-Token` on `/health`, `/active-model` and `/retrain`, the same way `ScoringClient` does. Logs and failure details include only the exception type. Confirm these calls should carry the same service token.
+3. **Permissions.** `src/main/java/com/monedasegura/decision/model/ModelController.java` gates the list with `MODEL_READ` and activation with `MODEL_TRAIN`, matching the contract. Only DATA_SCIENTIST has `MODEL_TRAIN` in the seed.
+4. **Risks the spec accepted** (both in `src/main/java/com/monedasegura/decision/model/ModelActivationService.java`):
+   - Nothing locks against two activations at the same time, and no unique index enforces a single ACTIVE row. If that happens, `ModelSync` uses the newest ACTIVE row.
+   - The scoring-service's problem `detail` is passed back to the caller in the 409.
+5. **Sync is on by default.** `src/main/resources/application.yml` turns on `ModelSync`, which runs at startup and every 30 s and pushes the database's ACTIVE version to the scoring-service.

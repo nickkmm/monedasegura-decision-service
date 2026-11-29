@@ -7,6 +7,7 @@ STATUS: READY
 - `POST /models/{modelId}/activate` (`MODEL_TRAIN`) calls the scoring-service's `PUT /active-model` first. Only after a 200 does one transaction make the candidate ACTIVE and retire the previous ACTIVE row.
 - `scoring.ScoringModelClient` wraps `/health`, `PUT /active-model` and `POST /retrain` with typed results. It never throws and skips the circuit breaker.
 - `ModelSync` checks `/health` and re-sends the ACTIVE version when the scoring-service serves another one. `scoring.model-sync.enabled` runs it at startup and every 30 s; the setting is off in tests. The result goes into `ScoringHealth`.
+- Round 2 makes the scheduler startup test, `ModelSyncTests.whenEnabledTheSyncRunsAtStartup`, deterministic. It was failing in CI. No production code changed.
 - Draft PR: https://github.com/nickkmm/monedasegura-decision-service/pull/36
 
 ## Changes
@@ -58,7 +59,7 @@ STATUS: READY
    - `sendsNothingWithoutAnActiveRow` is an extra test.
 6. [x] **Scheduling.** Covered by `ModelSyncTests`.
    - `theDefaultTestConfigurationHasNoScheduledSync`: the test context has no `ModelSyncScheduling` bean, while `ModelSync` and `ScoringHealth` exist.
-   - `whenEnabledTheSyncRunsAtStartup`: an `ApplicationContextRunner` with `scoring.model-sync.enabled=true` and the stub URL receives `GET /health` within 5 s, and the test never calls `sync()`.
+   - `whenEnabledTheSyncRunsAtStartup`: the stub is started, given its answer and probed with a real HTTP request before the context starts. An `ApplicationContextRunner` with `scoring.model-sync.enabled=true` and the stub URL then waits up to 5 s for the startup sync to store its snapshot (`checkedAt` set). It then asserts that the stub received `GET /health` and that the stored status is `UP`. The test never calls `sync()`.
 7. [x] **`setActiveModel` mapping.** Covered by `ScoringModelClientTests`.
    - 200 maps to `Loaded`, and the request carries the exact body and the token.
    - 404 maps to `NOT_FOUND`, 422 to `SHA_MISMATCH("sha256 mismatch")`, 500 to `ERROR`, and a non-JSON 502 to `ERROR("HTTP 502")`.
@@ -74,6 +75,11 @@ STATUS: READY
    - The AGENTS.md **Models** bullet names `ScoringModelClient`, `ModelActivationService`, `ScoringHealth` and `scoring.model-sync.enabled`.
 
 ## Validation
+- Round 2:
+  - `./mvnw -B test -Dtest=ModelSyncTests` passed, 5 tests.
+  - As a deliberate reproduction, I made the stub delay its `/health` answer by 1.5 s. The stub records the request at once, which is the CI race. The fixed test still passed. The old poll would have exited on the recorded request and read a null status. I reverted the delay.
+  - `bash <main checkout>/factory/checks.sh` passed twice. The first run's log totaled 133 tests and showed only 17 of the 22 classes. The surefire reports show the other five passing, but I reran rather than rely on that. The second run passed with BUILD SUCCESS: all 22 classes ran, 150 tests, 0 failures and 0 errors.
+- Round 1:
 - `./mvnw -B test -Dtest='ModelRegistryTests,ModelSyncTests,ScoringModelClientTests'`: the first run failed one assertion that expected a key order in `featureImportance`, which jsonb does not keep. I changed it to an any-order check.
 - `bash <main checkout>/factory/checks.sh` (`./mvnw -B verify`): passed with BUILD SUCCESS, 150 tests, 0 failures and 0 errors. The test log contains no scoring token.
 - `git status --porcelain`: clean after the commits.
@@ -89,3 +95,14 @@ STATUS: READY
   - `ModelSync` re-sends the newest ACTIVE row (`findFirstByStatusOrderByTrainedAtDesc`).
   - The activation transaction retires every ACTIVE row via `findByStatus`.
   - The enabled-scheduler check uses a small `ApplicationContextRunner` context (scoring beans plus a mocked repository), so it needs no second Postgres container.
+
+### Round 2
+- **Feedback 1** (`feedback-1.md`): CI failed in `ModelSyncTests.whenEnabledTheSyncRunsAtStartup` with `expected: "UP" but was: null`.
+  - **Cause:** the test polled until the stub had *recorded* `GET /health`, then read `ScoringHealth` at once. The stub records a request before it answers, and `sync()` stores the snapshot only after the response is parsed. On a slow runner, the assertion ran before `ScoringHealth.record`, so the status was still null.
+  - **About the `unreachable (ResourceAccessException)` line in the CI log:** it is on thread `main` and comes from `anUnreachableScoringServiceIsRecordedAndDoesNotThrow`, which targets a stopped stub on purpose. It is not from the scheduler.
+  - **Fix (test only):**
+    - The test now waits, bounded at 5 s, until the startup sync has stored its snapshot (`checkedAt` non-null). It then asserts that `/health` was received, that `checkedAt` is non-null and that the status is `UP`. The assertion is not weakened, and the test still never calls `sync()`.
+    - `ScoringStub.awaitReady()` sends a real HTTP probe before the context starts, so the stub is known to be serving. The probe request is then removed from the recorded requests.
+    - The connect timeout for that test context went from 500 ms to 2 s, so a slow runner cannot turn the single startup check into UNREACHABLE.
+  - I used a bounded poll instead of adding Awaitility, because Awaitility is not on the test classpath.
+- Commit `f76b7d7` "Wait for the startup model sync to finish in ModelSyncTests" is pushed to the branch, which updates PR #36.
