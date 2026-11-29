@@ -5,6 +5,7 @@ import com.monedasegura.decision.feature.FeatureCatalog;
 import com.monedasegura.decision.feature.FeatureVector;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
 
@@ -30,7 +31,7 @@ public class RuleEvaluator {
 		Verdict verdict = Verdict.APPROVE;
 		List<RuleHitResult> hits = new ArrayList<>();
 		for (ActiveRule rule : rules.rules()) {
-			boolean matched = rule.condition().all().stream().allMatch(condition -> holds(condition, features, score));
+			boolean matched = matches(rule.condition(), features.asMap(), score);
 			boolean shadow = rule.status() == RuleStatus.SHADOW;
 			hits.add(new RuleHitResult(rule.ruleVersionId(), rule.ruleId(), rule.ruleCode(), rule.version(),
 					rule.action(), matched, shadow));
@@ -41,8 +42,17 @@ public class RuleEvaluator {
 		return new Evaluation(verdict, hits);
 	}
 
-	/** A condition on a null value (a missing score or feature) never holds. */
+	/** Whether every condition of {@code conditions} holds for the feature values and the score. */
+	static boolean matches(ConditionSet conditions, Map<String, Object> features, Double score) {
+		return conditions.all().stream().allMatch(condition -> holds(condition, features, score));
+	}
+
 	static boolean holds(Condition condition, FeatureVector features, Double score) {
+		return holds(condition, features.asMap(), score);
+	}
+
+	/** A condition on a null value (a missing score or feature) never holds. */
+	static boolean holds(Condition condition, Map<String, Object> features, Double score) {
 		Object actual = FeatureCatalog.SCORE.equals(condition.feature()) ? score : features.get(condition.feature());
 		if (actual == null) {
 			return false;
