@@ -13,4 +13,7 @@ public interface ModelVersionRepository extends JpaRepository<ModelVersion, UUID
 
 	Optional<ModelVersion> findFirstByStatusOrderByTrainedAtDesc(ModelStatus status);
 
+	// model_version.version is not unique: take the first match.
+	Optional<ModelVersion> findFirstByVersion(String version);
+
 }
