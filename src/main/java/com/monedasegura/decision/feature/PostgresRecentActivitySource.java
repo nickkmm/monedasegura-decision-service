@@ -4,21 +4,17 @@ import com.monedasegura.decision.transaction.TransactionType;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.Locale;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
  * Computes the "recent facts" features with indexed aggregate queries over {@code transaction} and
- * {@code session_event}. Every window is {@code [occurredAt - w, occurredAt)}.
+ * {@code session_event}. Every window is {@code [occurredAt - w, occurredAt)}. {@link RoutingRecentActivitySource}
+ * calls it when Redis is off or cannot give the exact answer.
  */
 @Component
 public class PostgresRecentActivitySource implements RecentActivitySource {
-
-	private static final double DEFAULT_MINUTES_SINCE_PREV = 10080.0;
-
-	private static final double MAX_SPEED_KMH = 2000.0;
 
 	private final JdbcClient jdbc;
 
@@ -33,18 +29,19 @@ public class PostgresRecentActivitySource implements RecentActivitySource {
 		Optional<PreviousTransaction> previous = previousTransaction(input);
 		double minutesSincePrev = previous
 			.map(prev -> Duration.between(prev.occurredAt(), at).toNanos() / 60e9)
-			.orElse(DEFAULT_MINUTES_SINCE_PREV);
+			.orElse(RecentActivityMath.DEFAULT_MINUTES_SINCE_PREV);
 		double kmFromPrev = previous
 			.map(prev -> Haversine.km(prev.latitude(), prev.longitude(), input.latitude(), input.longitude()))
 			.orElse(0.0);
 		SessionCounts sessions = sessionCounts(input);
 		return new RecentActivity(counts.txCount5m(), counts.txCount1h(), counts.sameAmountCounterparty10m(),
-				counts.spend24h(), minutesSincePrev, kmFromPrev, impliedSpeedKmh(kmFromPrev, minutesSincePrev),
+				counts.spend24h(), minutesSincePrev, kmFromPrev,
+				RecentActivityMath.impliedSpeedKmh(kmFromPrev, minutesSincePrev),
 				sessions.failedLogins1h(), sessions.passwordChanged24h());
 	}
 
 	private TransactionCounts transactionCounts(FeatureInput input) {
-		String counterparty = normalizedCounterparty(input.counterparty());
+		String counterparty = RecentActivityMath.normalizedCounterparty(input.counterparty());
 		boolean matchesCounterparty = !counterparty.isEmpty() && input.type() != TransactionType.BALANCE_QUERY;
 		Instant at = input.occurredAt();
 		return jdbc.sql("""
@@ -107,20 +104,6 @@ public class PostgresRecentActivitySource implements RecentActivitySource {
 			.param("at", FeatureSql.utc(at))
 			.query((rs, row) -> new SessionCounts(rs.getInt("failed_1h"), rs.getBoolean("password_changed_24h")))
 			.single();
-	}
-
-	private static double impliedSpeedKmh(double km, double minutes) {
-		if (km == 0) {
-			return 0.0;
-		}
-		if (minutes == 0) {
-			return MAX_SPEED_KMH;
-		}
-		return Math.min(MAX_SPEED_KMH, km / (minutes / 60));
-	}
-
-	private static String normalizedCounterparty(String counterparty) {
-		return counterparty == null ? "" : counterparty.trim().toLowerCase(Locale.ROOT);
 	}
 
 	private record TransactionCounts(int txCount5m, int txCount1h, int sameAmountCounterparty10m, double spend24h) {
