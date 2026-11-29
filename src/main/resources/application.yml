@@ -44,6 +44,9 @@ scoring:
   token: ${SCORING_SERVICE_TOKEN:}
   score-timeout: 150ms
   connect-timeout: 100ms
+  model-sync:
+    # Re-sends the ACTIVE model whenever /health reports another one (docs/model.md section 8).
+    enabled: true
   breaker:
     sliding-window-size: 20
     minimum-number-of-calls: 10
