@@ -34,6 +34,12 @@ spring:
     listener:
       # The offset is committed only after the listener method returns.
       ack-mode: record
+  # The host and port come only from the environment: SPRING_DATA_REDIS_HOST, SPRING_DATA_REDIS_PORT.
+  data:
+    redis:
+      # A dead Redis delays a request by at most these, then features come from Postgres.
+      timeout: 50ms
+      connect-timeout: 100ms
 
 server:
   port: 8080
@@ -50,6 +56,14 @@ management:
     health:
       probes:
         enabled: true
+  health:
+    redis:
+      # Redis is a rebuildable cache: the service stays UP, and ready, without it.
+      enabled: false
+
+features:
+  # Where the recent-activity features are read from: redis (Postgres when Redis cannot answer) or postgres.
+  recent-source: redis
 
 security:
   jwt:
