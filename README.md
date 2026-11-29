@@ -16,6 +16,15 @@ docker build -t monedasegura/decision-service:dev .
 
 The tests start Postgres with Testcontainers, so `./mvnw verify` needs a running Docker. `spring-boot:run` needs a database: set `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`, or start the infra compose stack below.
 
+`JWT_SECRET` is required: the app does not start unless it is set to a secret of at least 32 bytes. `DEMO_USERS_PASSWORD` is optional: when set, the app creates the six demo users (one per role, `@monedasegura.co` emails) with that password on startup. The tests use the test-only secret in `src/test/resources/config/application.yml`.
+
+Sign in and call the API with the token:
+
+```bash
+curl -s -X POST http://localhost:8080/api/v1/auth/login   -H 'Content-Type: application/json'   -d '{"email":"camilo.torres@monedasegura.co","password":"<DEMO_USERS_PASSWORD>"}'
+curl -s http://localhost:8080/api/v1/me -H 'Authorization: Bearer <accessToken>'
+```
+
 The whole stack (Postgres, Redis, Kafka and the three services) runs from `../monedasegura-infra` with `docker compose --profile apps up -d --build`.
 
 ## Contributing
