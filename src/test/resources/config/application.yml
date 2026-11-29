@@ -18,3 +18,9 @@ reevaluation:
   sweeper:
     # Tests call DegradedDecisionSweeper.sweep() directly.
     enabled: false
+
+retraining:
+  # Tests call RetrainingService.run() directly.
+  schedule-enabled: false
+  # Tests call RetrainingService.run() directly.
+  bootstrap-enabled: false

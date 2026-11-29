@@ -83,3 +83,11 @@ reevaluation:
   sweeper:
     # Re-evaluates, every 60 s, the degraded decisions whose Kafka event was missed (architecture.md, flow A).
     enabled: true
+
+retraining:
+  # Retrains daily at 02:00 America/Bogota (docs/model.md section 8).
+  schedule-enabled: true
+  # Trains the first model at startup when there is no model version yet and the seed dataset is loaded.
+  bootstrap-enabled: true
+  min-new-labels: 50
+  # seed-limit: unset means every seed transaction is sent.

@@ -3,6 +3,7 @@ package com.monedasegura.decision.cases;
 import com.monedasegura.decision.decision.Verdict;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -61,5 +62,21 @@ public interface FraudCaseRepository extends JpaRepository<FraudCase, UUID> {
 			    AND c.assignedTo.id = :me
 			""")
 	int resolve(UUID id, UUID me, CaseLabel label, String notes, Instant resolvedAt);
+
+	/**
+	 * Every RESOLVED case's label with the features of its transaction's ORIGINAL decision (even when the case points
+	 * at a REEVALUATION), in one query.
+	 */
+	@Query("""
+			SELECT new com.monedasegura.decision.cases.ResolvedLabel(c.label, o.featuresJson)
+			FROM FraudCase c JOIN c.decision d
+			JOIN Decision o ON o.transaction = d.transaction
+			    AND o.kind = com.monedasegura.decision.decision.DecisionKind.ORIGINAL
+			WHERE c.status = com.monedasegura.decision.cases.CaseStatus.RESOLVED
+			ORDER BY c.resolvedAt, c.id
+			""")
+	List<ResolvedLabel> findResolvedLabels();
+
+	long countByStatusAndResolvedAtAfter(CaseStatus status, Instant after);
 
 }
