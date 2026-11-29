@@ -12,4 +12,6 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
 
 	List<Transaction> findTop10ByCustomerIdAndOccurredAtBeforeOrderByOccurredAtDesc(UUID customerId, Instant before);
 
+	boolean existsBySource(TransactionSource source);
+
 }

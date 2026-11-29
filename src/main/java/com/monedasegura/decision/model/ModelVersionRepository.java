@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 public interface ModelVersionRepository extends JpaRepository<ModelVersion, UUID> {
 
@@ -15,5 +16,8 @@ public interface ModelVersionRepository extends JpaRepository<ModelVersion, UUID
 
 	// model_version.version is not unique: take the first match.
 	Optional<ModelVersion> findFirstByVersion(String version);
+
+	@Query("SELECT m.version FROM ModelVersion m")
+	List<String> findAllVersions();
 
 }
