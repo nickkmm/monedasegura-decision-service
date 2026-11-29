@@ -18,6 +18,8 @@ The tests start Postgres with Testcontainers, so `./mvnw verify` needs a running
 
 `JWT_SECRET` is required: the app does not start unless it is set to a secret of at least 32 bytes. `DEMO_USERS_PASSWORD` is optional: when set, the app creates the six demo users (one per role, `@monedasegura.co` emails) with that password on startup. The tests use the test-only secret in `src/test/resources/config/application.yml`.
 
+The scoring-service is called at `SCORING_SERVICE_URL` (default `http://localhost:8000`) with the shared secret `SCORING_SERVICE_TOKEN`, sent as the `X-Service-Token` header. The token has an empty default and comes only from the environment; the app starts without it, and every score call then fails and the decision uses rules only.
+
 Sign in and call the API with the token:
 
 ```bash
