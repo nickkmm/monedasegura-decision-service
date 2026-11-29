@@ -8,7 +8,8 @@ STATUS: READY
 - `scoring.ScoringModelClient` wraps `/health`, `PUT /active-model` and `POST /retrain` with typed results. It never throws and skips the circuit breaker.
 - `ModelSync` checks `/health` and re-sends the ACTIVE version when the scoring-service serves another one. `scoring.model-sync.enabled` runs it at startup and every 30 s; the setting is off in tests. The result goes into `ScoringHealth`.
 - Round 2 makes the scheduler startup test, `ModelSyncTests.whenEnabledTheSyncRunsAtStartup`, deterministic. It was failing in CI. No production code changed.
-- Draft PR: https://github.com/nickkmm/monedasegura-decision-service/pull/36
+- Round 3 merges `origin/develop`, which now includes PR #37 (`POST /transactions`), into the branch. In `ModelVersionRepository`, both sides' methods are kept. The full suite of both PRs passes: 167 tests.
+- PR: https://github.com/nickkmm/monedasegura-decision-service/pull/36
 
 ## Changes
 - `scoring/ScoringModelClient.java`: three `RestClient`s on one HTTP/1.1 JDK `HttpClient`, with the same base URL, `X-Service-Token` and connect timeout as `ScoringClient`.
@@ -75,6 +76,11 @@ STATUS: READY
    - The AGENTS.md **Models** bullet names `ScoringModelClient`, `ModelActivationService`, `ScoringHealth` and `scoring.model-sync.enabled`.
 
 ## Validation
+- Round 3:
+  - After the merge, `./mvnw -B -q test-compile` passed.
+  - `bash <main checkout>/factory/checks.sh`, first run: failed, 17 errors in `FeatureControllerTests` and `UserAdminControllerTests`. Each one was `ApplicationContext failure`, caused by `Testcontainers: Timed out waiting for log output matching '.*database system is ready to accept connections.*'`. The Postgres test container did not start in time on the shared Docker host, which was running 8 other containers. No test assertion failed.
+  - `bash <main checkout>/factory/checks.sh`, rerun with no code change: passed with BUILD SUCCESS. All 24 test classes ran, 167 tests, 0 failures, 0 errors, and no container startup failures. Among them, `TransactionIngestionTests` (13) and `CustomerMaskerTests` (4) come from #37, and `ModelRegistryTests` (7), `ModelSyncTests` (5) and `ScoringModelClientTests` (7) come from this PR.
+  - `gh pr view 36`: `mergeable: MERGEABLE`, with no conflicts left.
 - Round 2:
   - `./mvnw -B test -Dtest=ModelSyncTests` passed, 5 tests.
   - As a deliberate reproduction, I made the stub delay its `/health` answer by 1.5 s. The stub records the request at once, which is the CI race. The fixed test still passed. The old poll would have exited on the recorded request and read a null status. I reverted the delay.
@@ -106,3 +112,12 @@ STATUS: READY
     - The connect timeout for that test context went from 500 ms to 2 s, so a slow runner cannot turn the single startup check into UNREACHABLE.
   - I used a bounded poll instead of adding Awaitility, because Awaitility is not on the test classpath.
 - Commit `f76b7d7` "Wait for the startup model sync to finish in ModelSyncTests" is pushed to the branch, which updates PR #36.
+
+### Round 3
+- **Feedback 2** (`feedback-2.md`): PR #37 was merged into develop, and PR #36 conflicted in `ModelVersionRepository.java`.
+  - **Merge:** I merged `origin/develop` into the branch with `git merge --no-ff`. I did not rebase or force-push. The merge commit is `2c97758` "Merge origin/develop into factory/009-add-the-model-registry".
+  - **Conflict resolution:** `ModelVersionRepository` keeps this branch's `findAllByOrderByTrainedAtDesc`, `findByStatus` and `findFirstByStatusOrderByTrainedAtDesc`, plus develop's `findFirstByVersion` with its comment. `DecisionPipeline` uses develop's method.
+  - **Merged without conflicts:** AGENTS.md has both the **Models** and **Decisions** bullets.
+  - **Cross-PR check:** `TransactionIngestionTests` inserts `model_version` rows that decisions reference, and this branch's tests run `DELETE FROM model_version`. Each of those test classes declares its own `@DynamicPropertySource`, so they run in separate Spring contexts with separate Postgres containers and do not interfere. The passing suite confirms this.
+  - **Gate:** the first run failed only because the Postgres test container timed out at startup (environment). The rerun with no code change passed: 167 tests, 0 failures.
+  - **Push:** pushed `2c97758` as a normal fast-forward. PR #36 now reports `MERGEABLE`.
