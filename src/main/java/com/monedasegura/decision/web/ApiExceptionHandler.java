@@ -79,6 +79,16 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return badRequest(ex, problem, errors, new HttpHeaders(), request);
 	}
 
+	@ExceptionHandler(FieldValidationException.class)
+	ResponseEntity<Object> handleFieldValidation(FieldValidationException ex, WebRequest request) {
+		List<FieldErrorItem> errors = ex.getErrors()
+			.stream()
+			.map(error -> new FieldErrorItem(error.field(), error.message()))
+			.toList();
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+		return badRequest(ex, problem, errors, new HttpHeaders(), request);
+	}
+
 	@ExceptionHandler(NotFoundException.class)
 	ProblemDetail handleNotFound(NotFoundException ex) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
