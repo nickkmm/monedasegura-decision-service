@@ -10,4 +10,6 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UUID> {
 	@Query("SELECT ur.role.code FROM UserRole ur WHERE ur.user.id = :userId")
 	List<RoleCode> findRoleCodesByUserId(UUID userId);
 
+	List<UserRole> findByUserId(UUID userId);
+
 }
