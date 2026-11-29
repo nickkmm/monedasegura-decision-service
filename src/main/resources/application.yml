@@ -37,3 +37,18 @@ security:
 demo:
   # Optional: when set, DemoUserSeeder creates the six demo users with this password.
   users-password: ${DEMO_USERS_PASSWORD:}
+
+scoring:
+  base-url: ${SCORING_SERVICE_URL:http://localhost:8000}
+  # Sent as X-Service-Token; only from the environment.
+  token: ${SCORING_SERVICE_TOKEN:}
+  score-timeout: 150ms
+  connect-timeout: 100ms
+  breaker:
+    sliding-window-size: 20
+    minimum-number-of-calls: 10
+    failure-rate-threshold: 50
+    slow-call-duration-threshold: 120ms
+    slow-call-rate-threshold: 50
+    wait-duration-in-open-state: 10s
+    permitted-number-of-calls-in-half-open-state: 3
