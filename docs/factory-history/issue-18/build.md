@@ -6,9 +6,8 @@ STATUS: READY
 - Every committed decision (ORIGINAL and REEVALUATION) is published to `decisions`, keyed by transaction id, by an `@Async` AFTER_COMMIT listener. A dead broker only logs a WARN and never slows `POST /transactions`.
 - `ReevaluationService.reevaluate` re-scores a degraded ORIGINAL from its stored `features_json` and stores one REEVALUATION (hits, plus a case only if the transaction has none). A row lock and an existence check make it idempotent.
 - The Kafka listener and the 60 s `DegradedDecisionSweeper` (gated on scoring UP with an active model) both call it. Both are off in tests.
-- One Kafka test broker (`apache/kafka:3.9.0`) is shared by the whole test JVM, plus a test-only `decisions` topic. New `DecisionPublishingTests` (2 tests) and `ReevaluationTests` (7 tests).
-- Round 2 fixed the gate failure: a broker per cached context starved Docker, so Postgres containers timed out. The gate now passes: 181 tests in about 2 minutes, with 1 Kafka container instead of 11+.
-- Draft PR #40.
+- Tests share one Kafka broker (`apache/kafka:3.9.0`) per test JVM; round 2 made that change because one broker per test context starved Docker. New `DecisionPublishingTests` (2 tests) and `ReevaluationTests` (7 tests).
+- Round 3 merged `origin/develop` (PR #39, the cases API) into the branch. The conflicts in `AGENTS.md` and `FraudCaseRepository` were resolved by keeping both sides. The gate passes with 206 tests. Draft PR #40.
 
 ## Changes
 - `pom.xml`: `spring-boot-starter-kafka`, plus `testcontainers-kafka` (test). No versions. The Boot Kafka test starter wasn't needed (the Kafka `@ServiceConnection` factory ships in `spring-boot-kafka`).
@@ -27,7 +26,7 @@ STATUS: READY
   - opens a case only if `!FraudCaseRepository.existsByDecisionTransactionId(txId)`;
   - publishes `DecisionCommittedEvent`.
 - `decision/DecisionRepository`: adds `existsByTransactionIdAndKind`, `findWithTransactionAndModelById` (fetch join), `lockById` (`@Lock(PESSIMISTIC_WRITE)`) and `findDegradedWithoutReevaluation(since, Limit)` (oldest first).
-- `cases/FraudCaseRepository`: `existsByDecisionTransactionId`.
+- `cases/FraudCaseRepository`: `existsByDecisionTransactionId`, kept next to develop's case-queue, take and resolve queries after the round-3 merge.
 - `decision/ReevaluationService` (new):
   - skips a decision that is missing, not ORIGINAL, not degraded or already re-evaluated;
   - scores outside any transaction and returns on `Unavailable` (INFO log);
@@ -43,7 +42,7 @@ STATUS: READY
 - `src/test/resources/config/application.yml`: `spring.kafka.listener.auto-startup: false` and `reevaluation.sweeper.enabled: false`.
 - `src/test/.../decision/DecisionTopic` (new helper): reads the topic from the beginning, checks the consumer group has caught up, and runs a bounded 30 s poll.
 - `src/test/.../decision/DecisionPublishingTests` and `ReevaluationTests` (new).
-- `AGENTS.md`: a **Kafka** bullet under "This repo".
+- `AGENTS.md`: a **Kafka** bullet under "This repo", after develop's **Cases** bullet.
 
 ## Acceptance criteria
 1. [x] **One event per decision.** `DecisionPublishingTests.aDecisionIsPublishedOnceKeyedByItsTransaction`: after a 201, a test consumer reads the topic from the beginning to the end offsets. It finds exactly 1 record with key = transaction id, and its JSON has `decisionId`, `transactionId`, `kind=ORIGINAL` and the response's `verdict`. Passed.
@@ -72,7 +71,8 @@ STATUS: READY
 - `./mvnw -B test -Dtest='DecisionPublishingTests,ReevaluationTests'`: 9 tests, 0 failures.
 - Round 2: `./mvnw -B test -Dtest='DecisionPublishingTests,ReevaluationTests,TransactionIngestionTests'`: 22 tests, 0 failures.
 - Round 2: `bash <main checkout>/factory/checks.sh` (`./mvnw -B verify`): exit 0, BUILD SUCCESS, 181 tests, 0 failures, 0 errors, total time 02:01 min. One Kafka container was created (11 Postgres).
-- `grep -rn "NewTopic\|createTopics" src/main`: no output.
+- Round 3, after the merge: `bash <main checkout>/factory/checks.sh` exited 0 with BUILD SUCCESS, 206 tests, 0 failures, 0 errors, total time 02:08 min.
+- `grep -rn "NewTopic\|createTopics" src/main`: no output (checked again in round 3).
 - `git status --porcelain`: clean after the commits.
 
 ## Log
@@ -94,3 +94,12 @@ STATUS: READY
   - Fix: one static broker for the whole test JVM, exposed through a `KafkaConnectionDetails` bean (a container bean would be closed by Boot when its context closes). The tests read the bootstrap servers from `TestcontainersConfiguration.kafkaBootstrapServers()`. The full gate now runs in about 2 minutes with a single Kafka container.
 - Environment cleanup: the round-1 gate's test JVMs had exited but left 36 containers running from their sessions (17 Kafka and 19 Postgres, all from this branch's round-1 code). No live process owned them, so I removed them with `docker rm -f` by testcontainers session id. No other containers were touched.
 - Commit `47a0c98` "Share one Kafka test broker across test contexts", pushed to the PR branch.
+
+### Round 3
+- Feedback 1 (@nickkmm): PR #39 (issue #17) is in develop. Bring the branch up to date and resolve the conflicts by keeping both sides, with no other changes.
+  - `git merge origin/develop` conflicted in two files, as expected:
+    - `AGENTS.md`: kept the **Cases** bullet from develop, followed by the **Kafka** bullet from this branch.
+    - `src/main/java/com/monedasegura/decision/cases/FraudCaseRepository.java`: kept `existsByDecisionTransactionId` from this branch plus `findQueue`, `findWithDetailsById`, `take` and `resolve` from develop.
+  - No other edits.
+- `factory/checks.sh` passed: 206 tests (181 before, plus develop's case tests).
+- Merge commit `0f9babe`, pushed to the PR branch.
