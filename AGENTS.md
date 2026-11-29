@@ -91,4 +91,5 @@ Repo-specific skills go in `.agents/skills/<name>/SKILL.md` (`.claude/skills` is
 - **Tests.** Every task adds tests for its acceptance criteria and keeps `./mvnw -B verify` green. The scoring-service, Kafka and Redis may not be running: tests stub them; never require the full stack for the gate.
 - **Endpoints.** Get the current user's id from `rbac.CurrentUser.id()`. Throw the `web` exceptions (`NotFoundException`, `ConflictException`, `BusinessForbiddenException`, `IdempotencyKeyReusedException`); `web.ApiExceptionHandler` turns them into problem+json. Lists take a `@Valid web.PageParams` and return `web.PageResponse`.
 - **Auth in tests.** Get users and tokens from the `rbac.TestAuth` helper (`@Import(TestAuth.class)`), and test each 403 path with a user whose roles lack the permission.
+- **Rules.** Evaluate rules through `rule.RuleEvaluator` and validate conditions with `rule.ConditionValidator`. Any code that changes a rule version's status must call `rule.ActiveRuleCache.invalidate()`.
 <!-- factory:end -->
