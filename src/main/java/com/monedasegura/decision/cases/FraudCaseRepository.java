@@ -15,6 +15,9 @@ public interface FraudCaseRepository extends JpaRepository<FraudCase, UUID> {
 
 	Optional<FraudCase> findByDecisionId(UUID decisionId);
 
+	/** Whether any decision of the transaction, ORIGINAL or REEVALUATION, has a case. */
+	boolean existsByDecisionTransactionId(UUID transactionId);
+
 	/**
 	 * The case queue: BLOCK first, then the highest score (unscored last), then the oldest, with the id as the final
 	 * tie-breaker so pages are stable. With {@code mine}, only the cases assigned to {@code me}.

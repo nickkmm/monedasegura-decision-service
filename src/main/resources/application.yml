@@ -11,6 +11,29 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+  # The brokers come only from the environment: SPRING_KAFKA_BOOTSTRAP_SERVERS.
+  kafka:
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      acks: all
+      properties:
+        # A dead broker fails a send after 1 s instead of blocking the publishing thread for a minute.
+        max.block.ms: 1000
+    consumer:
+      group-id: decision-service-reevaluator
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # A record that is not a DecisionEvent is logged and skipped instead of failing every poll.
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+        spring.json.value.default.type: com.monedasegura.decision.decision.DecisionEvent
+        spring.json.use.type.headers: false
+    listener:
+      # The offset is committed only after the listener method returns.
+      ack-mode: record
 
 server:
   port: 8080
@@ -55,3 +78,8 @@ scoring:
     slow-call-rate-threshold: 50
     wait-duration-in-open-state: 10s
     permitted-number-of-calls-in-half-open-state: 3
+
+reevaluation:
+  sweeper:
+    # Re-evaluates, every 60 s, the degraded decisions whose Kafka event was missed (architecture.md, flow A).
+    enabled: true
