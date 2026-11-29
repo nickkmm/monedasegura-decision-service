@@ -59,7 +59,7 @@ public class RuleController {
 	@PreAuthorize("hasAuthority('RULE_WRITE')")
 	public RuleVersionResponse update(@PathVariable UUID ruleId, @PathVariable int version,
 			@Valid @RequestBody RuleVersionInput input) {
-		return service.update(ruleId, version, input);
+		return service.update(ruleId, version, input, CurrentUser.id());
 	}
 
 	@PostMapping("/rules/{ruleId}/versions/{version}/shadow")

@@ -232,6 +232,26 @@ class RuleLifecycleTests {
 	}
 
 	@Test
+	void theEditorOfADraftBecomesItsAuthorAndCannotApproveIt() throws Exception {
+		TestUser author = auth.createUser(RoleCode.RISK_LEAD);
+		TestUser editor = auth.createUser(RoleCode.RISK_LEAD);
+		String ruleId = body(createRule(author, uniqueCode(), NIGHT, "REVIEW")).get("id").asString();
+
+		JsonNode patched = assertStatus(send(patch(versionPath(ruleId, 1)), editor,
+				json.writeValueAsString(Map.of("condition", NIGHT, "action", "BLOCK"))), 200, "DRAFT");
+		assertThat(patched.get("createdBy").get("id").asString()).isEqualTo(editor.id().toString());
+		assertThat(patched.get("action").asString()).isEqualTo("BLOCK");
+
+		send(post(versionPath(ruleId, 1) + "/shadow"), editor, null);
+		seedShadowRun(ruleId, 1);
+		assertStatus(send(post(versionPath(ruleId, 1) + "/submit"), editor, null), 200, "PENDING_APPROVAL");
+
+		assertProblem(send(post(versionPath(ruleId, 1) + "/approve"), editor, null), 403);
+		assertThat(status(ruleId, 1)).isEqualTo("PENDING_APPROVAL");
+		assertStatus(send(post(versionPath(ruleId, 1) + "/approve"), author, null), 200, "ACTIVE");
+	}
+
+	@Test
 	void computesShadowStatistics() throws Exception {
 		TestUser author = auth.createUser(RoleCode.RISK_LEAD);
 		TestUser analyst = auth.createUser(RoleCode.ANALYST);

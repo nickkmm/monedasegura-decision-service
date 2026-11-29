@@ -118,12 +118,14 @@ public class RuleService {
 		return describe(version);
 	}
 
+	/** The editor becomes the version's author, so the two-step check in approve applies to whoever wrote it. */
 	@Transactional
-	public RuleVersionResponse update(UUID ruleId, int number, RuleVersionInput input) {
+	public RuleVersionResponse update(UUID ruleId, int number, RuleVersionInput input, UUID callerId) {
 		RuleVersion version = locked(ruleId, number);
 		requireStatus(version, RuleStatus.DRAFT, "Only a DRAFT version can be edited");
 		version.setConditionJson(validCondition(input.condition()));
 		version.setAction(input.action());
+		version.setCreatedBy(users.findById(callerId).orElseThrow());
 		version.setBacktestJson(null);
 		invalidateAfterCommit();
 		return describe(version);
