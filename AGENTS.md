@@ -93,4 +93,5 @@ Repo-specific skills go in `.agents/skills/<name>/SKILL.md` (`.claude/skills` is
 - **Scoring.** Call `scoring.ScoringClient.score`: it never throws and returns a `ScoreOutcome`. Treat `Unavailable` as rules-only and set `degraded`. Tests stub the scoring-service with a JDK `HttpServer` (see `ScoringClientTests`).
 - **Auth in tests.** Get users and tokens from the `rbac.TestAuth` helper (`@Import(TestAuth.class)`), and test each 403 path with a user whose roles lack the permission.
 - **Rules.** Evaluate rules through `rule.RuleEvaluator` and validate conditions with `rule.ConditionValidator`. Any code that changes a rule version's status must call `rule.ActiveRuleCache.invalidate()`.
+- **Decisions.** A transaction is decided only through `decision.DecisionPipeline.submit`. Customer personal data goes out only through `customer.CustomerMasker`. Post-commit work (Redis, Kafka) listens to `decision.TransactionCommittedEvent` and `decision.DecisionCommittedEvent` with `@TransactionalEventListener(phase = AFTER_COMMIT)`.
 <!-- factory:end -->
