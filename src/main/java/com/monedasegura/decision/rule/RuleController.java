@@ -19,8 +19,11 @@ public class RuleController {
 
 	private final RuleService service;
 
-	public RuleController(RuleService service) {
+	private final BacktestService backtests;
+
+	public RuleController(RuleService service, BacktestService backtests) {
 		this.service = service;
+		this.backtests = backtests;
 	}
 
 	@GetMapping("/rules")
@@ -66,6 +69,12 @@ public class RuleController {
 	@PreAuthorize("hasAuthority('RULE_WRITE')")
 	public RuleVersionResponse shadow(@PathVariable UUID ruleId, @PathVariable int version) {
 		return service.shadow(ruleId, version);
+	}
+
+	@PostMapping("/rules/{ruleId}/versions/{version}/backtest")
+	@PreAuthorize("hasAuthority('RULE_WRITE')")
+	public Backtest backtest(@PathVariable UUID ruleId, @PathVariable int version) {
+		return backtests.run(ruleId, version);
 	}
 
 	@PostMapping("/rules/{ruleId}/versions/{version}/submit")

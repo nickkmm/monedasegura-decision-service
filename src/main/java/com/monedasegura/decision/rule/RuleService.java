@@ -306,11 +306,11 @@ public class RuleService {
 		return stats;
 	}
 
-	private static NotFoundException ruleNotFound() {
+	static NotFoundException ruleNotFound() {
 		return new NotFoundException("Rule not found");
 	}
 
-	private static NotFoundException versionNotFound() {
+	static NotFoundException versionNotFound() {
 		return new NotFoundException("Rule version not found");
 	}
 
