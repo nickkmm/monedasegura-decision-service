@@ -7,3 +7,14 @@ scoring:
   model-sync:
     # Tests call ModelSync.sync() directly.
     enabled: false
+
+spring:
+  kafka:
+    listener:
+      # Tests that need the re-evaluation listener start it themselves.
+      auto-startup: false
+
+reevaluation:
+  sweeper:
+    # Tests call DegradedDecisionSweeper.sweep() directly.
+    enabled: false

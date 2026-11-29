@@ -1,8 +1,10 @@
 package com.monedasegura.decision;
 
+import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -14,6 +16,23 @@ public class TestcontainersConfiguration {
 	@ServiceConnection
 	PostgreSQLContainer postgresContainer() {
 		return new PostgreSQLContainer(DockerImageName.parse("postgres:16.6-alpine"));
+	}
+
+	// Same image and topic settings as monedasegura-infra/docker-compose.yml, where kafka-init creates the topic.
+	@Bean
+	@ServiceConnection
+	KafkaContainer kafkaContainer() {
+		return new KafkaContainer(DockerImageName.parse("apache/kafka:3.9.0"))
+			// Kafka 3.9.0 rejects the default 0.0.0.0 listeners (the unadvertised CONTROLLER one is advertised as is);
+			// an empty host binds all interfaces too, as in docker-compose.yml.
+			.withEnv("KAFKA_LISTENERS", "PLAINTEXT://:9092,BROKER://:9093,CONTROLLER://:9094")
+			.withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
+	}
+
+	// Created by KafkaAdmin at startup; production code never creates topics.
+	@Bean
+	NewTopic decisionsTopic() {
+		return new NewTopic("decisions", 3, (short) 1);
 	}
 
 }

@@ -8,4 +8,7 @@ public interface FraudCaseRepository extends JpaRepository<FraudCase, UUID> {
 
 	Optional<FraudCase> findByDecisionId(UUID decisionId);
 
+	/** Whether any decision of the transaction, ORIGINAL or REEVALUATION, has a case. */
+	boolean existsByDecisionTransactionId(UUID transactionId);
+
 }
