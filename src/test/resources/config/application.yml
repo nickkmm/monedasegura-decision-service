@@ -1,0 +1,4 @@
+# Test-only values: never use them outside the test suite.
+security:
+  jwt:
+    secret: test-only-jwt-secret-not-for-production-0123456789

@@ -27,3 +27,13 @@ management:
     health:
       probes:
         enabled: true
+
+security:
+  jwt:
+    # Required, at least 32 bytes; only from the environment.
+    secret: ${JWT_SECRET:}
+    ttl: 8h
+
+demo:
+  # Optional: when set, DemoUserSeeder creates the six demo users with this password.
+  users-password: ${DEMO_USERS_PASSWORD:}
