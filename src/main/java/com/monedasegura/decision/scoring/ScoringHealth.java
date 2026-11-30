@@ -12,17 +12,26 @@ public class ScoringHealth {
 	/** Internal only: the contract's statuses are {@code UP} and {@code DEGRADED}. */
 	public static final String UNREACHABLE = "UNREACHABLE";
 
-	private final AtomicReference<Snapshot> snapshot = new AtomicReference<>(new Snapshot(null, null, null));
+	private final AtomicReference<Snapshot> snapshot = new AtomicReference<>(new Snapshot(null, null, null, null));
 
+	/** Keeps the first {@code checkedAt} of a run of checks with no active model; a reported model clears it. */
 	public void record(String status, String activeModel, Instant checkedAt) {
-		snapshot.set(new Snapshot(status, activeModel, checkedAt));
+		snapshot.updateAndGet(previous -> {
+			Instant noActiveModelSince = null;
+			if (activeModel == null) {
+				noActiveModelSince = previous.checkedAt() != null && previous.activeModel() == null
+						? previous.noActiveModelSince() : checkedAt;
+			}
+			return new Snapshot(status, activeModel, checkedAt, noActiveModelSince);
+		});
 	}
 
 	public Snapshot snapshot() {
 		return snapshot.get();
 	}
 
-	public record Snapshot(String status, String activeModel, Instant checkedAt) {
+	/** {@code noActiveModelSince} is when the current run of checks with no active model began, or null. */
+	public record Snapshot(String status, String activeModel, Instant checkedAt, Instant noActiveModelSince) {
 
 	}
 
