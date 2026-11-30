@@ -79,4 +79,6 @@ public interface FraudCaseRepository extends JpaRepository<FraudCase, UUID> {
 
 	long countByStatusAndResolvedAtAfter(CaseStatus status, Instant after);
 
+	long countByStatusIn(Collection<CaseStatus> statuses);
+
 }

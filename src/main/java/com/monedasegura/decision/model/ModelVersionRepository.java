@@ -10,6 +10,8 @@ public interface ModelVersionRepository extends JpaRepository<ModelVersion, UUID
 
 	List<ModelVersion> findAllByOrderByTrainedAtDesc();
 
+	Optional<ModelVersion> findFirstByOrderByTrainedAtDesc();
+
 	List<ModelVersion> findByStatus(ModelStatus status);
 
 	Optional<ModelVersion> findFirstByStatusOrderByTrainedAtDesc(ModelStatus status);
