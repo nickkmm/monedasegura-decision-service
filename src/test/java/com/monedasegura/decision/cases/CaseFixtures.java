@@ -81,6 +81,23 @@ public class CaseFixtures {
 		return decisionId;
 	}
 
+	/** A decision with no rule hits, for tests that only read the decision's own columns. */
+	public UUID decision(UUID transactionId, String kind, String verdict, boolean degraded, int latencyMs,
+			Instant decidedAt) {
+		return jdbc.sql("""
+				INSERT INTO decision (transaction_id, kind, verdict, degraded, features_json, latency_ms, decided_at)
+				VALUES (?, ?, ?, ?, '{"amount": 250000}'::jsonb, ?, ?)
+				RETURNING id""")
+			.param(transactionId)
+			.param(kind)
+			.param(verdict)
+			.param(degraded)
+			.param(latencyMs)
+			.param(at(decidedAt))
+			.query(UUID.class)
+			.single();
+	}
+
 	public UUID fraudCase(UUID decisionId, String status, UUID assignedToId, Instant openedAt) {
 		return jdbc.sql("""
 				INSERT INTO fraud_case (decision_id, assigned_to_id, status, opened_at)
