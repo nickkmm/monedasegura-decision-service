@@ -14,6 +14,10 @@ spring:
       # Tests that need the re-evaluation listener start it themselves.
       auto-startup: false
 
+features:
+  # Fixtures insert rows straight through SQL, which Redis never sees. Tests that exercise Redis set redis.
+  recent-source: postgres
+
 reevaluation:
   sweeper:
     # Tests call DegradedDecisionSweeper.sweep() directly.
